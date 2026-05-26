@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Calculator</title>
+<style>
+  :root{
+    --bg:#f3f4f6;
+    --card:#ffffff;
+    --accent:#2563eb;
+    --muted:#6b7280;
+    --btn:#e6e7ea;
+    --op:#f7fafc;
+  }
+  *{box-sizing:border-box;font-family:Inter,system-ui,Arial,sans-serif}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(180deg,#eef2ff 0%,var(--bg) 100%);
+    padding:24px;
+  }
+
+  .calculator {
+    width:360px;
+    max-width:95vw;
+    background:var(--card);
+    border-radius:12px;
+    box-shadow:0 10px 30px rgba(19,23,40,0.08);
+    padding:18px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+
+  /* Display */
+  .display {
+    height:68px;
+    background:#0b1220;
+    color:#fff;
+    border-radius:8px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    padding:12px;
+    text-align:right;
+    word-break:break-all;
+  }
+  .display .expr{font-size:14px;color:rgba(255,255,255,0.65);}
+  .display .result{font-size:24px;font-weight:600;}
+
+  /* Grid container: left = numbers, right = ops */
+  .pad {
+    display:grid;
+    grid-template-columns: 1fr 100px; /* left column for numbers, right for operators */
+    gap:10px;
+  }
+
+  /* Number area = nested grid (4 rows x 3 cols) */
+  .nums {
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:10px;
+  }
+
+  button {
+    border:0;
+    border-radius:8px;
+    padding:14px;
+    font-size:18px;
+    cursor:pointer;
+    background:var(--btn);
+    box-shadow:inset 0 -2px 0 rgba(0,0,0,0.04);
+    user-select:none;
+  }
+  button:active{transform:translateY(1px)}
+  .big { grid-column: span 2; display:flex; align-items:center; justify-content:center; }
+
+  /* Operator column layout */
+  .ops {
+    display:grid;
+    grid-template-rows: repeat(4, 1fr);
+    gap:10px;
+  }
+  .op { background:var(--op); font-weight:600; }
+
+  /* Special styles */
+  .equal {
+    background:var(--accent);
+    color:#fff;
+    font-weight:700;
+    align-self:end; /* pushes it to bottom of ops column */
+    border-radius:10px;
+  }
+
+  .clear { background:#ffdddd; color:#900; font-weight:600; }
+  .dot { font-weight:700; }
+
+  /* responsive tweaks */
+  @media (max-width:420px){
+    .calculator{width:320px}
+    .display .result{font-size:20px}
+    button{padding:12px;font-size:16px}
+  }
+
+</style>
+</head>
+<body>
+
+<div class="calculator" role="application" aria-label="Calculator">
+  <div class="display" id="display">
+    <div class="expr" id="expr">&nbsp;</div>
+    <div class="result" id="result">0</div>
+  </div>
+
+  <div class="pad">
+    <!-- Left: numbers -->
+    <div class="nums" id="nums">
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+
+      <button data-value="0" class="big">0</button>
+      <button data-value="." class="dot">.</button>
+    </div>
+
+    <!-- Right: operators (with = button pinned bottom-right) -->
+    <div class="ops" id="ops">
+      <button class="op" data-value="/">÷</button>
+      <button class="op" data-value="*">×</button>
+      <button class="op" data-value="-">−</button>
+      <button class="op" data-value="+">+</button>
+      <!-- place Clear above equal by stacking, so equal stays bottom-right -->
+      <button class="clear" id="clear">C</button>
+      <button class="equal" id="equals">=</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const exprEl = document.getElementById('expr');
+  const resultEl = document.getElementById('result');
+  let expression = '';
+
+  function updateDisplay(){
+    exprEl.textContent = expression || ' ';
+    // show evaluated result in smaller text for preview (optional)
+    try {
+      if (expression.trim() === '') {
+        resultEl.textContent = '0';
+      } else {
+        // replace human symbols to JS-friendly ones
+        const jsExpr = expression.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+        // Evaluate safely-ish: allow only digits, parentheses, decimal, and operators
+        if (/^[0-9+\-*/().\s]+$/.test(jsExpr)) {
+          const val = Function('"use strict";return (' + jsExpr + ')')();
+          if (typeof val === 'number' && isFinite(val)) {
+            resultEl.textContent = val;
+          } else {
+            resultEl.textContent = 'ERR';
+          }
+        } else {
+          resultEl.textContent = 'ERR';
+        }
+      }
+    } catch (e){
+      resultEl.textContent = 'ERR';
+    }
+  }
+
+  // number & dot buttons
+  document.getElementById('nums').addEventListener('click', (e)=>{
+    const b = e.target.closest('button');
+    if (!b) return;
+    const v = b.dataset.value;
+    if (!v) return;
+    // - prevent multiple dots in same number segment
+    if (v === '.') {
+      // find last number segment after last operator
+      const last = expression.split(/[\+\-\*\/]/).pop() || '';
+      if (last.includes('.')) return;
+      if (last === '') expression += '0'; // allow ".5" as "0.5"
+    }
+    expression += v;
+    updateDisplay();
+  });
+
+  // operator buttons
+  document.getElementById('ops').addEventListener('click', (e)=>{
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'equals' || b.id === 'clear') return;
+    const v = b.dataset.value;
+    if (!v) return;
+    // avoid consecutive operators: replace last operator if present
+    if (expression === '' && v !== '-') return; // only allow unary minus at start
+    if (/[\+\-\*\/]$/.test(expression)) {
+      expression = expression.slice(0, -1) + v;
+    } else {
+      expression += v;
+    }
+    updateDisplay();
+  });
+
+  // clear
+  document.getElementById('clear').addEventListener('click', ()=>{
+    expression = '';
+    updateDisplay();
+  });
+
+  // equals: evaluate and set expression to result
+  document.getElementById('equals').addEventListener('click', ()=>{
+    try {
+      if (expression.trim() === '') return;
+      const jsExpr = expression.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+      if (!/^[0-9+\-*/().\s]+$/.test(jsExpr)) {
+        resultEl.textContent = 'ERR';
+        return;
+      }
+      const val = Function('"use strict";return (' + jsExpr + ')')();
+      if (typeof val === 'number' && isFinite(val)) {
+        expression = String(val);
+        updateDisplay();
+      } else {
+        resultEl.textContent = 'ERR';
+      }
+    } catch (e){
+      resultEl.textContent = 'ERR';
+    }
+  });
+
+  // keyboard support
+  window.addEventListener('keydown', (e)=>{
+    if (e.key >= '0' && e.key <= '9') {
+      expression += e.key;
+      updateDisplay();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === '.') { expression += '.'; updateDisplay(); e.preventDefault(); return; }
+    if (['+','-','*','/','(',')'].includes(e.key)) {
+      // translate * and / are allowed
+      if (expression === '' && e.key !== '-') return;
+      if (/[\+\-\*\/]$/.test(expression) && e.key !== '-') {
+        expression = expression.slice(0,-1) + e.key;
+      } else {
+        expression += e.key;
+      }
+      updateDisplay();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' || e.key === '=') {
+      document.getElementById('equals').click();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Backspace') {
+      expression = expression.slice(0,-1);
+      updateDisplay();
+      e.preventDefault();
+      return;
+    }
+    if (e.key.toLowerCase() === 'c') {
+      expression = '';
+      updateDisplay();
+      e.preventDefault();
+      return;
+    }
+  });
+
+  // init
+  updateDisplay();
+})();
+</script>
+</body>
+</html>
